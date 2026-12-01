@@ -12,6 +12,10 @@ pub(crate) struct Preferences {
     pub(crate) log_file: Option<String>,
     pub(crate) query: String,
     pub(crate) exec: String,
+    pub(crate) print: bool,
+    pub(crate) tui: bool,
+    pub(crate) limit: Option<usize>,
+    pub(crate) absolute: bool,
 }
 
 impl Preferences {
@@ -54,6 +58,10 @@ impl Default for Preferences {
             } else {
                 String::from("cat")
             },
+            print: false,
+            tui: false,
+            limit: Some(20),
+            absolute: false,
         }
     }
 }
@@ -110,6 +118,10 @@ mod tests {
                 log_file: None,
                 query: String::from(""),
                 exec,
+                print: false,
+                tui: false,
+                limit: Some(20),
+                absolute: false,
             }
         );
     }

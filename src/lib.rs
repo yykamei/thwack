@@ -1,5 +1,5 @@
 pub use args::HELP;
-pub use cli::{entrypoint, safe_exit};
+pub use cli::{Outcome, entrypoint, run, safe_exit};
 pub use error::{Error, ErrorKind, Result};
 pub use terminal::{DefaultTerminal, Terminal};
 
@@ -8,6 +8,7 @@ mod candidates;
 mod cli;
 mod error;
 mod escape;
+mod headless;
 mod invoke;
 mod logger;
 mod matched_path;

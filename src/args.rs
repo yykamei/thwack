@@ -25,6 +25,13 @@ OPTIONS:
                               The possible values are \"absolute\", \"relative\", and \"none.\"
                               The default is \"absolute.\"
     --no-gitignore            Do not respect .gitignore and search all paths including Git ignored paths.
+    --print                   Print the matching paths to stdout instead of opening the TUI.
+                              This is used automatically when stdin or stdout is not a TTY.
+                              The execution command is not run in this mode.
+    --tui                     Open the TUI even when stdin or stdout is not a TTY.
+    --limit <N>               Print at most N paths in --print mode. The default is 20.
+    --all                     Print every match in --print mode. Conflicts with --limit.
+    --absolute                Print absolute paths in --print mode. The default is relative to the starting point.
     -h, --help                Prints help information.
     -v, --version             Prints version info and exit
 
@@ -56,6 +63,8 @@ impl<A: Iterator<Item = OsString>> Args<A> {
             .expect("The first argument is supposed to be a program name")?;
 
         let mut query = None;
+        let mut limit_given = false;
+        let mut all_given = false;
 
         while let Some(arg) = self.next() {
             let arg = arg?;
@@ -70,6 +79,29 @@ impl<A: Iterator<Item = OsString>> Args<A> {
                 "--status-line" => self.set_status_line(None)?,
                 "--no-gitignore" => self.preferences.gitignore = false,
                 "--log-file" => self.set_log_file(None)?,
+                "--print" => self.preferences.print = true,
+                "--tui" => self.preferences.tui = true,
+                "--absolute" => self.preferences.absolute = true,
+                "--all" => {
+                    if limit_given {
+                        return Err(Error::usage(&format!(
+                            "{}\n\n\"--all\" cannot be used with \"--limit\".",
+                            HELP
+                        )));
+                    }
+                    all_given = true;
+                    self.preferences.limit = None;
+                }
+                "--limit" => {
+                    if all_given {
+                        return Err(Error::usage(&format!(
+                            "{}\n\n\"--limit\" cannot be used with \"--all\".",
+                            HELP
+                        )));
+                    }
+                    limit_given = true;
+                    self.set_limit(None)?;
+                }
                 x if x.starts_with("--exec=") => {
                     if let Some((_, val)) = x.split_once('=') {
                         self.set_exec(Some(val))?;
@@ -90,17 +122,35 @@ impl<A: Iterator<Item = OsString>> Args<A> {
                         self.set_log_file(Some(val))?;
                     }
                 }
+                x if x.starts_with("--limit=") => {
+                    if all_given {
+                        return Err(Error::usage(&format!(
+                            "{}\n\n\"--limit\" cannot be used with \"--all\".",
+                            HELP
+                        )));
+                    }
+                    limit_given = true;
+                    if let Some((_, val)) = x.split_once('=') {
+                        self.set_limit(Some(val))?;
+                    }
+                }
                 x => {
                     if query.is_none() {
                         query = Some(x.to_string());
                     } else {
-                        return Err(Error::args(&format!(
+                        return Err(Error::usage(&format!(
                             "{}\n\nIllegal argument: {:?}",
                             HELP, x
                         )));
                     }
                 }
             }
+        }
+        if self.preferences.print && self.preferences.tui {
+            return Err(Error::usage(&format!(
+                "{}\n\n\"--print\" cannot be used with \"--tui\".",
+                HELP
+            )));
         }
         if let Some(q) = query {
             self.preferences.query = q;
@@ -157,26 +207,44 @@ impl<A: Iterator<Item = OsString>> Args<A> {
         Ok(())
     }
 
+    fn set_limit(&mut self, value: Option<&str>) -> Result<()> {
+        let value = self.arg_value("--limit", value)?;
+        let limit = value.parse::<usize>().map_err(|_| {
+            Error::usage(&format!(
+                "{}\n\nThe argument of \"--limit\" must be a positive integer: {:?} was given.",
+                HELP, value
+            ))
+        })?;
+        if limit == 0 {
+            return Err(Error::usage(&format!(
+                "{}\n\nThe argument of \"--limit\" must be a positive integer: 0 was given.",
+                HELP
+            )));
+        }
+        self.preferences.limit = Some(limit);
+        Ok(())
+    }
+
     fn arg_value(&mut self, option: &str, value: Option<&str>) -> Result<String> {
         let val = if let Some(val) = value {
             String::from(val)
         } else if let Some(val) = self.next() {
             let val = val?;
             if val.starts_with('-') {
-                return Err(Error::args(&format!(
+                return Err(Error::usage(&format!(
                     "{}\n\n\"{}\" needs a value.",
                     HELP, option
                 )));
             }
             val
         } else {
-            return Err(Error::args(&format!(
+            return Err(Error::usage(&format!(
                 "{}\n\n\"{}\" needs a value.",
                 HELP, option
             )));
         };
         if val.is_empty() {
-            return Err(Error::args(&format!(
+            return Err(Error::usage(&format!(
                 "{}\n\n\"{}\" needs a value. Empty string cannot be processed.",
                 HELP, option
             )));
@@ -557,6 +625,120 @@ mod tests {
                 gitignore: false,
                 ..default!()
             }
+        );
+    }
+
+    #[test]
+    fn parser_with_headless_flags() {
+        assert_eq!(
+            Args::new(args!["program", "--print"], [].into_iter())
+                .parse()
+                .unwrap(),
+            Preferences {
+                print: true,
+                ..default!()
+            }
+        );
+        assert_eq!(
+            Args::new(args!["program", "--tui"], [].into_iter())
+                .parse()
+                .unwrap(),
+            Preferences {
+                tui: true,
+                ..default!()
+            }
+        );
+        assert_eq!(
+            Args::new(args!["program", "--absolute"], [].into_iter())
+                .parse()
+                .unwrap(),
+            Preferences {
+                absolute: true,
+                ..default!()
+            }
+        );
+    }
+
+    #[test]
+    fn parser_with_limit_and_all() {
+        assert_eq!(
+            Args::new(args!["program", "--limit", "5"], [].into_iter())
+                .parse()
+                .unwrap(),
+            Preferences {
+                limit: Some(5),
+                ..default!()
+            }
+        );
+        assert_eq!(
+            Args::new(args!["program", "--limit=5"], [].into_iter())
+                .parse()
+                .unwrap(),
+            Preferences {
+                limit: Some(5),
+                ..default!()
+            }
+        );
+        assert_eq!(
+            Args::new(args!["program", "--all"], [].into_iter())
+                .parse()
+                .unwrap(),
+            Preferences {
+                limit: None,
+                ..default!()
+            }
+        );
+    }
+
+    #[test]
+    fn parser_rejects_invalid_or_conflicting_flags() {
+        assert_eq!(
+            Args::new(args!["program", "--limit", "0"], [].into_iter())
+                .parse()
+                .unwrap_err()
+                .message,
+            format!(
+                "{}\n\nThe argument of \"--limit\" must be a positive integer: 0 was given.",
+                HELP
+            ),
+        );
+        assert_eq!(
+            Args::new(args!["program", "--limit=abc"], [].into_iter())
+                .parse()
+                .unwrap_err()
+                .message,
+            format!(
+                "{}\n\nThe argument of \"--limit\" must be a positive integer: \"abc\" was given.",
+                HELP
+            ),
+        );
+        assert_eq!(
+            Args::new(args!["program", "--limit"], [].into_iter())
+                .parse()
+                .unwrap_err()
+                .message,
+            format!("{}\n\n\"--limit\" needs a value.", HELP),
+        );
+        assert_eq!(
+            Args::new(args!["program", "--print", "--tui"], [].into_iter())
+                .parse()
+                .unwrap_err()
+                .message,
+            format!("{}\n\n\"--print\" cannot be used with \"--tui\".", HELP),
+        );
+        assert_eq!(
+            Args::new(args!["program", "--limit", "5", "--all"], [].into_iter())
+                .parse()
+                .unwrap_err()
+                .message,
+            format!("{}\n\n\"--all\" cannot be used with \"--limit\".", HELP),
+        );
+        assert_eq!(
+            Args::new(args!["program", "--all", "--limit", "5"], [].into_iter())
+                .parse()
+                .unwrap_err()
+                .message,
+            format!("{}\n\n\"--limit\" cannot be used with \"--all\".", HELP),
         );
     }
 

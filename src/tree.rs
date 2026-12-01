@@ -76,6 +76,27 @@ fn git_ignore(repo: Option<&Repository>, path: &PathBuf) -> bool {
     false
 }
 
+/// Returns the Git repository that governs `starting_point` when ignore rules
+/// are enabled.
+///
+/// A starting point outside any repository is not an error: thwack searches
+/// every path in that case.
+pub(crate) fn discover_repo(starting_point: &str, respect_gitignore: bool) -> Option<Repository> {
+    if !respect_gitignore {
+        return None;
+    }
+    match Repository::discover(starting_point) {
+        Ok(repo) => Some(repo),
+        Err(_) => {
+            log::info!(
+                "The starting point `{}` is not a Git repository",
+                starting_point
+            );
+            None
+        }
+    }
+}
+
 #[cfg(test)]
 pub mod tests {
     use super::*;
@@ -149,6 +170,24 @@ pub mod tests {
         for path in tree.iter() {
             assert!(path.starts_with(dir.path().to_str().unwrap()));
         }
+    }
+
+    #[test]
+    fn discovers_a_repository_when_gitignore_is_respected() {
+        let dir = create_files(true).unwrap();
+        assert!(discover_repo(dir.path().to_str().unwrap(), true).is_some());
+    }
+
+    #[test]
+    fn skips_repository_discovery_when_gitignore_is_not_respected() {
+        let dir = create_files(true).unwrap();
+        assert!(discover_repo(dir.path().to_str().unwrap(), false).is_none());
+    }
+
+    #[test]
+    fn returns_none_when_the_starting_point_is_not_a_repository() {
+        let dir = create_files(false).unwrap();
+        assert!(discover_repo(dir.path().to_str().unwrap(), true).is_none());
     }
 
     #[cfg(unix)]
