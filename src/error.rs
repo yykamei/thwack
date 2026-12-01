@@ -6,7 +6,7 @@ use std::result::Result as StdResult;
 
 use crate::escape::sanitize;
 
-const FAILURE: i32 = 1;
+const FAILURE: i32 = 2;
 
 pub type Result<T> = StdResult<T, Error>;
 
@@ -78,6 +78,18 @@ impl Error {
             exit_code: FAILURE,
         }
     }
+
+    /// Returns whether a consumer closed the output pipe before thwack finished
+    /// writing.
+    ///
+    /// A broken pipe is not a failure: the consumer already has the output it
+    /// asked for, so the caller should exit successfully.
+    pub fn is_broken_pipe(&self) -> bool {
+        self.source
+            .as_deref()
+            .and_then(|error| error.downcast_ref::<io::Error>())
+            .is_some_and(|error| error.kind() == io::ErrorKind::BrokenPipe)
+    }
 }
 
 impl From<io::Error> for Error {
@@ -109,6 +121,29 @@ mod tests {
             format!("{}", err),
             "Unhandled IO error happened. See the details from .source: bad[31mname"
         );
+    }
+
+    #[test]
+    fn runtime_errors_exit_with_two() {
+        assert_eq!(Error::args("runtime failure").exit_code, 2);
+    }
+
+    #[test]
+    fn recognizes_a_broken_pipe() {
+        let error = Error::from(std::io::Error::new(
+            std::io::ErrorKind::BrokenPipe,
+            "closed",
+        ));
+        assert!(error.is_broken_pipe());
+    }
+
+    #[test]
+    fn does_not_treat_other_io_errors_as_a_broken_pipe() {
+        let error = Error::from(std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            "denied",
+        ));
+        assert!(!error.is_broken_pipe());
     }
 }
 
