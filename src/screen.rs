@@ -17,7 +17,7 @@ use crate::preferences::Preferences;
 use crate::query::Query;
 use crate::starting_point::StartingPoint;
 use crate::status_line::StatusLine;
-use crate::tree::Tree;
+use crate::tree::{Tree, discover_repo};
 use crate::{Error, Terminal};
 
 macro_rules! ctrl {
@@ -161,20 +161,7 @@ impl<'a, T: Terminal, W: Write> Screen<'a, T, W> {
         let query = Query::new(&preferences.query);
         let starting_point = StartingPoint::new(&preferences.starting_point)?;
         let visible = visible_paths_length(terminal, &preferences)?;
-        let repo = if preferences.gitignore {
-            match Repository::discover(&preferences.starting_point) {
-                Ok(r) => Some(r),
-                Err(_) => {
-                    info!(
-                        "The starting point `{}` is not a Git repository",
-                        &preferences.starting_point
-                    );
-                    None
-                }
-            }
-        } else {
-            None
-        };
+        let repo = discover_repo(&preferences.starting_point, preferences.gitignore);
         let tree = Tree::new(starting_point.as_ref(), repo.as_ref())?;
         let candidates = Candidates::new(visible, &starting_point, &tree, &query)?;
         let clipboard = match ClipboardContext::new().map_err(|e| Error::clipboard(e)) {

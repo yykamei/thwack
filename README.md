@@ -39,6 +39,18 @@ thwack
 
 Run `thwack --help` for more options.
 
+## Scripting and AI agents
+
+When `stdout` is not a TTY, thwack prints the ranked matches instead of opening the TUI. Pass `--print` to force this mode in a terminal:
+
+```console
+$ thwack --print --limit 5 error
+src/error.rs
+...
+```
+
+`--absolute` prints absolute paths, and `--all` removes the default limit of 20. Relative paths are relative to the starting point (`--starting-point`, default `.`). Control characters in a path are escaped so that each match stays on one line. A run exits with 0 when at least one path matches, 1 when nothing matches, and 2 on an error.
+
 ## Shortcuts
 
 | Action                          | Shortcuts         |

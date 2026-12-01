@@ -12,7 +12,7 @@ pub(crate) struct Candidates {
 
 impl Candidates {
     pub(crate) fn new(
-        visible_paths_length: usize,
+        max_paths: usize,
         starting_point: &StartingPoint,
         tree: &Tree,
         query: &Query,
@@ -25,7 +25,7 @@ impl Candidates {
             }
         }
         paths.sort();
-        paths.truncate(visible_paths_length);
+        paths.truncate(max_paths);
         let selected = if paths.is_empty() { None } else { Some(0) };
 
         Ok(Self { paths, selected })

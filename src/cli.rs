@@ -5,6 +5,7 @@ use std::process::exit;
 
 use crate::args::{Args, HELP};
 use crate::error::Result;
+use crate::headless;
 use crate::invoke::Libc;
 use crate::logger;
 use crate::screen::Screen;
@@ -16,11 +17,37 @@ pub fn safe_exit(code: i32, stdout: Stdout, stderr: Stderr) {
     exit(code)
 }
 
-pub fn entrypoint<A: Iterator<Item = OsString>, W: Write, T: Terminal>(
+/// The result of a run, mapped to a process exit code by the binary.
+///
+/// `Success` maps to 0 and `NoMatch` maps to 1. Runtime and usage errors are
+/// returned as `Err` instead, so the caller can use their `exit_code`.
+///
+/// ```ignore
+/// match run(args, DefaultTerminal, &mut stdout, false)? {
+///     Outcome::Success => 0,
+///     Outcome::NoMatch => 1,
+/// }
+/// ```
+#[derive(Debug, Eq, PartialEq)]
+pub enum Outcome {
+    /// The run completed, including a printed match, help, version, or a
+    /// finished TUI session.
+    Success,
+    /// The headless run completed but nothing matched the query.
+    NoMatch,
+}
+
+/// Runs thwack and reports whether it produced a match.
+///
+/// `interactive` says whether stdin and stdout are both terminals. When they
+/// are not, the headless front-end is used unless `--tui` is given. Callers
+/// that cannot inspect a terminal pass `true` to keep the interactive default.
+pub fn run<A: Iterator<Item = OsString>, W: Write, T: Terminal>(
     args: A,
     terminal: T,
     stdout: &mut W,
-) -> Result<()> {
+    interactive: bool,
+) -> Result<Outcome> {
     let preferences = Args::new(args, env::vars_os()).parse()?;
 
     if let Some(ref path) = preferences.log_file {
@@ -30,7 +57,7 @@ pub fn entrypoint<A: Iterator<Item = OsString>, W: Write, T: Terminal>(
     if preferences.help {
         print_and_flush(stdout, HELP)?;
         log::debug!("Show help and exit");
-        return Ok(());
+        return Ok(Outcome::Success);
     }
     if preferences.version {
         print_and_flush(
@@ -38,10 +65,32 @@ pub fn entrypoint<A: Iterator<Item = OsString>, W: Write, T: Terminal>(
             &format!("{} {}\n", env!("CARGO_PKG_NAME"), env!("CARGO_PKG_VERSION")),
         )?;
         log::debug!("Show version and exit");
-        return Ok(());
+        return Ok(Outcome::Success);
     }
 
-    Screen::new(&preferences, &terminal, &Libc, stdout)?.start()
+    if preferences.tui || (!preferences.print && interactive) {
+        Screen::new(&preferences, &terminal, &Libc, stdout)?.start()?;
+        Ok(Outcome::Success)
+    } else {
+        let matched = headless::run(&preferences, stdout)?;
+        Ok(if matched {
+            Outcome::Success
+        } else {
+            Outcome::NoMatch
+        })
+    }
+}
+
+/// Runs thwack with the interactive default and discards the outcome.
+///
+/// This is the compatibility entry point; use [`run`] when the exit code
+/// matters.
+pub fn entrypoint<A: Iterator<Item = OsString>, W: Write, T: Terminal>(
+    args: A,
+    terminal: T,
+    stdout: &mut W,
+) -> Result<()> {
+    run(args, terminal, stdout, true).map(|_| ())
 }
 
 fn print_and_flush(buffer: &mut impl Write, content: &str) -> io::Result<()> {
@@ -150,5 +199,36 @@ mod tests {
             buffer.0,
             format!("{} {}\n", env!("CARGO_PKG_NAME"), env!("CARGO_PKG_VERSION")).as_bytes()
         );
+    }
+
+    #[test]
+    fn headless_modes_write_paths() {
+        for args in [
+            args!["thwack", "--print", "--", "README"],
+            args!["thwack", "--", "README"],
+        ] {
+            let mut buffer = Buffer(vec![]);
+            let result = run(args, DefaultTerminal, &mut buffer, false);
+            assert_eq!(result.unwrap(), Outcome::Success);
+            let output = String::from_utf8(buffer.0).unwrap();
+            assert!(output.lines().any(|line| line == "README.md"));
+        }
+    }
+
+    #[test]
+    fn print_mode_returns_no_match() {
+        let args = args!["thwack", "--print", "--", "zzz_no_such_file_zzz"];
+        let mut buffer = Buffer(vec![]);
+        let result = run(args, DefaultTerminal, &mut buffer, false);
+        assert_eq!(result.unwrap(), Outcome::NoMatch);
+        assert!(buffer.0.is_empty());
+    }
+
+    #[test]
+    fn print_and_tui_conflict() {
+        let args = args!["thwack", "--print", "--tui"];
+        let mut buffer = Buffer(vec![]);
+        let result = run(args, DefaultTerminal, &mut buffer, false);
+        assert_eq!(result.unwrap_err().exit_code, 2);
     }
 }

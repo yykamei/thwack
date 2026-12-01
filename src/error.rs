@@ -6,7 +6,7 @@ use std::result::Result as StdResult;
 
 use crate::escape::sanitize;
 
-const FAILURE: i32 = 2;
+const ERROR: i32 = 2;
 
 pub type Result<T> = StdResult<T, Error>;
 
@@ -19,6 +19,7 @@ pub enum ErrorKind {
     Terminal,
     Exec,
     NulError,
+    Usage,
 }
 
 #[derive(Debug)]
@@ -48,7 +49,19 @@ impl Error {
             message: message.to_string(),
             kind: ErrorKind::Args,
             source: None,
-            exit_code: FAILURE,
+            exit_code: ERROR,
+        }
+    }
+
+    /// Creates an error caused by invalid command-line input.
+    ///
+    /// Errors exit with 2; 1 is reserved for a run that found no match.
+    pub fn usage(message: &str) -> Self {
+        Self {
+            message: message.to_string(),
+            kind: ErrorKind::Usage,
+            source: None,
+            exit_code: ERROR,
         }
     }
 
@@ -57,7 +70,7 @@ impl Error {
             message: format!("Failed to handle clipboard: {}", error),
             kind: ErrorKind::Clipboard,
             source: Some(error),
-            exit_code: FAILURE,
+            exit_code: ERROR,
         }
     }
 
@@ -66,7 +79,7 @@ impl Error {
             message: message.to_string(),
             kind: ErrorKind::InvalidUnicode,
             source: None,
-            exit_code: FAILURE,
+            exit_code: ERROR,
         }
     }
 
@@ -75,7 +88,7 @@ impl Error {
             message: message.to_string(),
             kind: ErrorKind::Exec,
             source: None,
-            exit_code: FAILURE,
+            exit_code: ERROR,
         }
     }
 
@@ -102,7 +115,7 @@ impl From<io::Error> for Error {
             ),
             kind: ErrorKind::IO,
             source: Some(Box::new(error)),
-            exit_code: FAILURE,
+            exit_code: ERROR,
         }
     }
 }
@@ -121,6 +134,11 @@ mod tests {
             format!("{}", err),
             "Unhandled IO error happened. See the details from .source: bad[31mname"
         );
+    }
+
+    #[test]
+    fn usage_errors_exit_with_two() {
+        assert_eq!(Error::usage("bad arguments").exit_code, 2);
     }
 
     #[test]
@@ -156,7 +174,7 @@ impl From<NulError> for Error {
             ),
             kind: ErrorKind::NulError,
             source: Some(Box::new(error)),
-            exit_code: FAILURE,
+            exit_code: ERROR,
         }
     }
 }

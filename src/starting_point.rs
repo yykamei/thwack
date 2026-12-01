@@ -21,7 +21,7 @@ impl AsRef<str> for StartingPoint {
 
 fn canonicalize_starting_point(path: &Path) -> Result<PathBuf> {
     path.canonicalize().map_err(|_e|
-        Error::args(&format!(
+        Error::usage(&format!(
             "The specified starting point {:?} cannot be normalized. Perhaps, it might not exist or cannot be read.",
             path,
         ))
