@@ -49,7 +49,18 @@ src/error.rs
 ...
 ```
 
-`--absolute` prints absolute paths, and `--all` removes the default limit of 20. Relative paths are relative to the starting point (`--starting-point`, default `.`). Control characters in a path are escaped so that each match stays on one line. A run exits with 0 when at least one path matches, 1 when nothing matches, and 2 on an error.
+`--absolute` prints absolute paths, and `--all` removes the default limit of 20. Relative paths are relative to the starting point (`--starting-point`, default `.`).
+Control characters in a path are escaped so that each match stays on one line; use `-0` for NUL-separated paths without escaping. Only UTF-8 paths are listed.
+A run exits with 0 when at least one path matches, 1 when nothing matches, and 2 on an error.
+
+Use `--json` for one JSON object per match, or `-0`/`--null` for NUL-separated raw paths:
+
+```console
+$ thwack --print --json error
+{"relative":"src/error.rs","absolute":"/repo/src/error.rs","level":"exact","distance":4,"depth":1,"positions":[4,5,6,7,8]}
+```
+
+`positions` are byte offsets into `relative`. `--json` and `-0` are mutually exclusive. `--json` always includes both `relative` and `absolute`; filter the absolute path if it is sensitive. `-0` writes raw bytes and is intended for a pipe, not a terminal.
 
 ## Shortcuts
 

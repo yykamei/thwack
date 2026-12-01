@@ -63,6 +63,21 @@ impl MatchedPath {
         &self.relative
     }
 
+    /// Returns the ranking level of this match.
+    pub(crate) fn level(&self) -> MatchLevel {
+        self.level
+    }
+
+    /// Returns the number of path separators in the relative path.
+    pub(crate) fn depth(&self) -> usize {
+        self.depth
+    }
+
+    /// Returns the matched byte offsets in the relative path.
+    pub(crate) fn relative_positions(&self) -> &[usize] {
+        &self.relative_positions
+    }
+
     /// Returns the truncated absolute path.
     pub(crate) fn truncated_absolute(&self, max_width: usize) -> String {
         let chunks = self.absolute_chunks(max_width);
@@ -89,7 +104,7 @@ impl MatchedPath {
     /// For example, if the `positions` is `vec![1, 2, 3]`, then the distance will be `2`.
     /// If the `positions` is `vec![1, 4, 5]`, then the distance will be `4`.
     /// The least distance is `length of query - 1`.
-    fn distance(&self) -> usize {
+    pub(crate) fn distance(&self) -> usize {
         let mut iter = self.relative_positions.iter().peekable();
         let mut total = 0;
         while let Some(pos) = iter.next() {
@@ -141,13 +156,22 @@ impl Display for Chunk {
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, PartialOrd, Eq, Ord)]
-enum MatchLevel {
+pub(crate) enum MatchLevel {
     Exact,
     Partial,
     Approximate,
 }
 
 impl MatchLevel {
+    /// Returns the level as the string used in the JSON output.
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            MatchLevel::Exact => "exact",
+            MatchLevel::Partial => "partial",
+            MatchLevel::Approximate => "approximate",
+        }
+    }
+
     // On Windows `normalize_query` returns an owned `String`, so the `&` is
     // required; on other platforms it is already a `&str` and the borrow is redundant.
     #[cfg_attr(
@@ -627,6 +651,22 @@ mod tests {
     fn returns_relative() {
         let path = new("abc", "/home", "/home/abc.txt");
         assert_eq!(path.relative(), "abc.txt");
+    }
+
+    #[test]
+    fn names_the_match_level() {
+        assert_eq!(MatchLevel::Exact.as_str(), "exact");
+        assert_eq!(MatchLevel::Partial.as_str(), "partial");
+        assert_eq!(MatchLevel::Approximate.as_str(), "approximate");
+    }
+
+    #[test]
+    fn exposes_ranking_details() {
+        let path = new("err", "/", "/src/error.rs");
+        assert_eq!(path.level().as_str(), "exact");
+        assert_eq!(path.distance(), 2);
+        assert_eq!(path.depth(), 1);
+        assert_eq!(path.relative_positions(), &[4, 5, 6]);
     }
 
     #[test]

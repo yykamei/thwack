@@ -32,6 +32,26 @@ pub(crate) fn escape_control(s: &str) -> String {
     escaped
 }
 
+/// Escapes characters that a JSON serializer may leave raw but that can drive
+/// a terminal or split a line in a Unicode-aware consumer.
+///
+/// The input is serialized JSON text. JSON syntax is ASCII, so these
+/// characters can only occur inside string values; replacing them with a
+/// `\uXXXX` escape preserves the value for a JSON parser. The input must be
+/// compact JSON: pretty-printed whitespace is syntax, not data, and would be
+/// escaped too.
+pub(crate) fn escape_json_controls(s: &str) -> String {
+    let mut escaped = String::with_capacity(s.len());
+    for c in s.chars() {
+        if c.is_control() || is_bidi_format(c) || matches!(c, '\u{2028}' | '\u{2029}') {
+            escaped.push_str(&format!("\\u{:04x}", c as u32));
+        } else {
+            escaped.push(c);
+        }
+    }
+    escaped
+}
+
 fn is_bidi_format(c: char) -> bool {
     matches!(
         c,
@@ -79,5 +99,33 @@ mod tests {
     fn escape_control_keeps_printable_characters() {
         assert_eq!(escape_control("src/error.rs"), "src/error.rs");
         assert_eq!(escape_control("C:\\src\\error.rs"), "C:\\src\\error.rs");
+    }
+
+    #[test]
+    fn escape_json_controls_escapes_unsafe_characters() {
+        assert_eq!(
+            escape_json_controls("{\"a\":\"x\u{9b}y\"}"),
+            "{\"a\":\"x\\u009by\"}"
+        );
+        assert_eq!(
+            escape_json_controls("{\"a\":\"x\u{2028}y\"}"),
+            "{\"a\":\"x\\u2028y\"}"
+        );
+        assert_eq!(
+            escape_json_controls("{\"a\":\"x\u{202e}y\"}"),
+            "{\"a\":\"x\\u202ey\"}"
+        );
+        assert_eq!(
+            escape_json_controls("{\"a\":\"x\u{7f}y\"}"),
+            "{\"a\":\"x\\u007fy\"}"
+        );
+    }
+
+    #[test]
+    fn escape_json_controls_keeps_json_syntax() {
+        assert_eq!(
+            escape_json_controls("{\"a\":\"☕\",\"b\":[1,2]}"),
+            "{\"a\":\"☕\",\"b\":[1,2]}"
+        );
     }
 }

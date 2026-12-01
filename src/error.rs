@@ -16,6 +16,7 @@ pub enum ErrorKind {
     Clipboard,
     InvalidUnicode,
     IO,
+    Json,
     Terminal,
     Exec,
     NulError,
@@ -92,6 +93,16 @@ impl Error {
         }
     }
 
+    /// Creates an error from a JSON serialization failure.
+    pub fn json(error: serde_json::Error) -> Self {
+        Self {
+            message: format!("Failed to serialize a match: {}", error),
+            kind: ErrorKind::Json,
+            source: Some(Box::new(error)),
+            exit_code: ERROR,
+        }
+    }
+
     /// Returns whether a consumer closed the output pipe before thwack finished
     /// writing.
     ///
@@ -144,6 +155,12 @@ mod tests {
     #[test]
     fn runtime_errors_exit_with_two() {
         assert_eq!(Error::args("runtime failure").exit_code, 2);
+    }
+
+    #[test]
+    fn json_errors_exit_with_two() {
+        let error = Error::json(serde_json::from_str::<i32>("not json").unwrap_err());
+        assert_eq!(error.exit_code, 2);
     }
 
     #[test]

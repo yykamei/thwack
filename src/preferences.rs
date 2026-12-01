@@ -2,6 +2,18 @@ use std::ffi::OsString;
 
 use crate::status_line::StatusLine;
 
+/// The format used by the non-interactive output.
+///
+/// `Plain` writes one escaped path per line, `Null` terminates each raw path
+/// with a NUL, and `Json` writes one JSON object per line. The default is
+/// `Plain`.
+#[derive(Debug, Eq, PartialEq)]
+pub(crate) enum OutputFormat {
+    Plain,
+    Null,
+    Json,
+}
+
 #[derive(Debug, PartialEq)]
 pub(crate) struct Preferences {
     pub(crate) help: bool,
@@ -16,6 +28,7 @@ pub(crate) struct Preferences {
     pub(crate) tui: bool,
     pub(crate) limit: Option<usize>,
     pub(crate) absolute: bool,
+    pub(crate) output: OutputFormat,
 }
 
 impl Preferences {
@@ -62,6 +75,7 @@ impl Default for Preferences {
             tui: false,
             limit: Some(20),
             absolute: false,
+            output: OutputFormat::Plain,
         }
     }
 }
@@ -122,6 +136,7 @@ mod tests {
                 tui: false,
                 limit: Some(20),
                 absolute: false,
+                output: OutputFormat::Plain,
             }
         );
     }
