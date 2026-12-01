@@ -216,6 +216,20 @@ mod tests {
     }
 
     #[test]
+    fn json_mode_writes_json_objects() {
+        let args = args!["thwack", "--print", "--json", "--", "README"];
+        let mut buffer = Buffer(vec![]);
+        let result = run(args, DefaultTerminal, &mut buffer, false);
+        assert_eq!(result.unwrap(), Outcome::Success);
+        let output = String::from_utf8(buffer.0).unwrap();
+        let records: Vec<serde_json::Value> = output
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        assert!(records.iter().any(|value| value["relative"] == "README.md"));
+    }
+
+    #[test]
     fn print_mode_returns_no_match() {
         let args = args!["thwack", "--print", "--", "zzz_no_such_file_zzz"];
         let mut buffer = Buffer(vec![]);

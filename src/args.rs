@@ -1,7 +1,7 @@
 use std::ffi::OsString;
 
 use crate::error::{Error, Result};
-use crate::preferences::Preferences;
+use crate::preferences::{OutputFormat, Preferences};
 use crate::status_line::StatusLine;
 
 // TODO: --no-exec? might be required; users sometimes want to execute the file itself.
@@ -32,6 +32,9 @@ OPTIONS:
     --limit <N>               Print at most N paths in --print mode. The default is 20.
     --all                     Print every match in --print mode. Conflicts with --limit.
     --absolute                Print absolute paths in --print mode. The default is relative to the starting point.
+    --json                    Print one JSON object per match in --print mode.
+    -0, --null                Terminate each path with NUL in --print mode. Conflicts with --json.
+                              Writes raw bytes; use it with a pipe, not a terminal.
     -h, --help                Prints help information.
     -v, --version             Prints version info and exit
 
@@ -65,6 +68,8 @@ impl<A: Iterator<Item = OsString>> Args<A> {
         let mut query = None;
         let mut limit_given = false;
         let mut all_given = false;
+        let mut json_given = false;
+        let mut null_given = false;
 
         while let Some(arg) = self.next() {
             let arg = arg?;
@@ -82,6 +87,14 @@ impl<A: Iterator<Item = OsString>> Args<A> {
                 "--print" => self.preferences.print = true,
                 "--tui" => self.preferences.tui = true,
                 "--absolute" => self.preferences.absolute = true,
+                "--json" => {
+                    json_given = true;
+                    self.preferences.output = OutputFormat::Json;
+                }
+                "-0" | "--null" => {
+                    null_given = true;
+                    self.preferences.output = OutputFormat::Null;
+                }
                 "--all" => {
                     if limit_given {
                         return Err(Error::usage(&format!(
@@ -149,6 +162,18 @@ impl<A: Iterator<Item = OsString>> Args<A> {
         if self.preferences.print && self.preferences.tui {
             return Err(Error::usage(&format!(
                 "{}\n\n\"--print\" cannot be used with \"--tui\".",
+                HELP
+            )));
+        }
+        if json_given && null_given {
+            return Err(Error::usage(&format!(
+                "{}\n\n\"--json\" cannot be used with \"-0\" or \"--null\".",
+                HELP
+            )));
+        }
+        if self.preferences.tui && (json_given || null_given) {
+            return Err(Error::usage(&format!(
+                "{}\n\n\"--tui\" cannot be used with \"--json\", \"-0\", or \"--null\".",
                 HELP
             )));
         }
@@ -656,6 +681,71 @@ mod tests {
                 absolute: true,
                 ..default!()
             }
+        );
+    }
+
+    #[test]
+    fn parser_with_output_formats() {
+        assert_eq!(
+            Args::new(args!["program", "--json"], [].into_iter())
+                .parse()
+                .unwrap(),
+            Preferences {
+                output: OutputFormat::Json,
+                ..default!()
+            }
+        );
+        assert_eq!(
+            Args::new(args!["program", "-0"], [].into_iter())
+                .parse()
+                .unwrap(),
+            Preferences {
+                output: OutputFormat::Null,
+                ..default!()
+            }
+        );
+        assert_eq!(
+            Args::new(args!["program", "--null"], [].into_iter())
+                .parse()
+                .unwrap(),
+            Preferences {
+                output: OutputFormat::Null,
+                ..default!()
+            }
+        );
+    }
+
+    #[test]
+    fn parser_rejects_conflicting_output_flags() {
+        assert_eq!(
+            Args::new(args!["program", "--json", "-0"], [].into_iter())
+                .parse()
+                .unwrap_err()
+                .message,
+            format!(
+                "{}\n\n\"--json\" cannot be used with \"-0\" or \"--null\".",
+                HELP
+            ),
+        );
+        assert_eq!(
+            Args::new(args!["program", "-0", "--json"], [].into_iter())
+                .parse()
+                .unwrap_err()
+                .message,
+            format!(
+                "{}\n\n\"--json\" cannot be used with \"-0\" or \"--null\".",
+                HELP
+            ),
+        );
+        assert_eq!(
+            Args::new(args!["program", "--tui", "--json"], [].into_iter())
+                .parse()
+                .unwrap_err()
+                .message,
+            format!(
+                "{}\n\n\"--tui\" cannot be used with \"--json\", \"-0\", or \"--null\".",
+                HELP
+            ),
         );
     }
 
