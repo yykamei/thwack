@@ -4,6 +4,8 @@ use std::fmt::{self, Display, Formatter};
 use std::io;
 use std::result::Result as StdResult;
 
+use crate::escape::sanitize;
+
 const FAILURE: i32 = 1;
 
 pub type Result<T> = StdResult<T, Error>;
@@ -91,26 +93,6 @@ impl From<io::Error> for Error {
             exit_code: FAILURE,
         }
     }
-}
-
-/// Strips control characters and Unicode bidirectional format characters so
-/// that untrusted strings embedded in error messages cannot inject terminal
-/// escape sequences or visually reorder the rendered message.
-fn sanitize(s: &str) -> String {
-    s.chars()
-        .filter(|&c| !c.is_control() && !is_bidi_format(c))
-        .collect()
-}
-
-fn is_bidi_format(c: char) -> bool {
-    matches!(
-        c,
-        '\u{061C}'
-            | '\u{200E}'
-            | '\u{200F}'
-            | '\u{202A}'..='\u{202E}'
-            | '\u{2066}'..='\u{2069}'
-    )
 }
 
 #[cfg(test)]

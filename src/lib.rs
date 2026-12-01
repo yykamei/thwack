@@ -7,6 +7,7 @@ mod args;
 mod candidates;
 mod cli;
 mod error;
+mod escape;
 mod invoke;
 mod logger;
 mod matched_path;
