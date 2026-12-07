@@ -133,3 +133,20 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
           INPUTS_VERSION: ${{ inputs.version }}
+
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        id: tap-token
+        if: inputs.apply
+        with:
+          client-id: ${{ vars.APP_CLIENT_ID }}
+          private-key: ${{ secrets.PRIVATE_KEY }}
+          owner: yykamei
+          repositories: homebrew-tap
+          permission-contents: write
+
+      - name: Update the Homebrew tap
+        if: inputs.apply
+        env:
+          GH_TOKEN: ${{ steps.tap-token.outputs.token }}
+          VERSION: ${{ inputs.version }}
+        run: ./scripts/update-homebrew-tap.sh
