@@ -51,6 +51,23 @@ jobs:
           toolchain: stable
           target: ${{ matrix.target }}
 
+      - name: Set the package version (Unix)
+        if: matrix.os != 'windows-latest'
+        run: sed -i -e "s/^version = .*$/version = \"${INPUTS_VERSION}\"/" Cargo.toml
+        env:
+          INPUTS_VERSION: ${{ inputs.version }}
+
+      - name: Set the package version (Windows)
+        if: matrix.os == 'windows-latest'
+        shell: pwsh
+        run: |
+          (Get-Content Cargo.toml) -replace '^version = .*$', "version = `"$env:INPUTS_VERSION`"" | Set-Content Cargo.toml
+        env:
+          INPUTS_VERSION: ${{ inputs.version }}
+
+      - name: Update the lock file
+        run: cargo update -p thwack
+
       - name: Install cross
         if: matrix.os == 'ubuntu-latest'
         run: cargo install cross
