@@ -20,13 +20,21 @@ thwack is the solution! You can find and open a file quickly with it 🚀
 
 ## Installation
 
+Install the prebuilt binary with Homebrew (macOS and Linux):
+
+```console
+brew trust yykamei/tap
+brew install yykamei/tap/thwack
+```
+
+Homebrew 7 and later require the `brew trust` step before loading a
+third-party formula.
+
 If you have a Rust environment set up, you can use the `cargo install` command:
 
 ```console
 cargo install thwack
 ```
-
-Note we consider providing easier ways to install thwack. This should be used without the knowledge of Rust.
 
 ## Getting Started
 
